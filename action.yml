@@ -1,0 +1,37 @@
+name: Packdelta
+description: Compare two APK, AAB or ZIP files and update one size report per pull request.
+branding:
+  icon: package
+  color: green
+inputs:
+  before:
+    description: Path to the baseline archive
+    required: true
+  after:
+    description: Path to the candidate archive
+    required: true
+  max-growth:
+    description: Maximum allowed archive growth in bytes
+    required: false
+  comment:
+    description: Post a comment on same-repository pull requests
+    default: "true"
+  token:
+    description: GitHub token for pull request comments
+    default: ${{ github.token }}
+outputs:
+  delta:
+    description: Signed change in bytes
+    value: ${{ steps.compare.outputs.delta }}
+runs:
+  using: composite
+  steps:
+    - id: compare
+      shell: bash
+      env:
+        PD_BEFORE: ${{ inputs.before }}
+        PD_AFTER: ${{ inputs.after }}
+        PD_LIMIT: ${{ inputs.max-growth }}
+        PD_TOKEN: ${{ inputs.token }}
+        PD_COMMENT: ${{ inputs.comment }}
+      run: python -I "$GITHUB_ACTION_PATH/pr_report.py"

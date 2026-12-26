@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Packdelta · Build comparison</title>
+<style>
+*{box-sizing:border-box}body{background:#101419;color:#f4f5f7;font:15px system-ui;margin:0 auto;padding:34px 5%;max-width:1190px}
+header,section,nav,.line{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #31363e;padding-bottom:24px;font-weight:700;font-size:22px}
+svg{width:34px}small,label,footer{font:13px Consolas,monospace;color:#abb6c5}
+header small,select{margin-left:auto}h1{font:500 18px Consolas,monospace;margin:36px 0 18px;overflow-wrap:anywhere}
+section{background:#1b2129;border:1px solid #303945;border-radius:16px;padding:24px 3%;justify-content:space-between}
+strong{display:block;font-size:clamp(20px,3vw,34px);letter-spacing:-1px;margin-top:5px}
+.up{color:#ff9779}.down{color:#58dfbe}nav{margin:32px 0 15px}h2{margin:0;font-size:20px}
+input,select,button{background:#1b2129;border:1px solid #394350;border-radius:7px;color:inherit;padding:10px;font:inherit;max-width:100%}
+button,select{cursor:pointer}button:hover{background:#343e49}
+.line{display:grid;grid-template-columns: minmax(0,1.6fr) 1fr 1fr 1.3fr 1fr;border-bottom:1px solid #2b333e;padding:18px 0;font:14px Consolas,monospace;text-align:right}
+.line>:first-child{text-align:left;overflow-wrap:anywhere}.line small{display:block;margin-bottom:4px;overflow-wrap:anywhere}
+#head{color:#a9b6c6;font-size:12px;text-transform:uppercase;letter-spacing:1px}
+.track{background:linear-gradient(90deg,transparent 49.6%,#627083 49.6% 50.4%,transparent 50.4%);height:20px;display:flex;align-items:center}
+i{display:block;background:currentColor;height:9px;border-radius:2px}
+footer{line-height:1.6;margin:24px 0}#more{margin-top:16px}
+@media(max-width:720px){.line{grid-template-columns:1fr 100px}.line>:nth-child(n+2):nth-child(-n+4){display:none}select{margin:0}header small{display:none}section>div{width:45%}}
+</style>
+<header><svg viewBox="0 0 36 36" fill="none" stroke="#58dfbe" stroke-width="3"><path d="M2 11 18 3 34 11 18 19Z M2 18 18 26 34 18 M2 25 18 33 34 25"/></svg>Packdelta<small>OFFLINE &nbsp; / &nbsp; BUILD COMPARISON</small></header>
+<h1 id="title"></h1><section id="metrics"></section>
+<nav><h2 id="count"></h2><select id="filter" aria-label="Filter changes"><option>All changes</option><option>Growth</option><option>Savings</option><option>Added</option><option>Removed</option></select><input type="search" id="query" aria-label="Search paths" placeholder="Search paths…"></nav>
+<div class="line" id="head"><span>File</span><span>Before</span><span>After</span><span></span><span>Change</span></div>
+<div id="rows"></div><button id="more">Show more</button>
+<footer>Compressed file sizes · Sorted by absolute change · Archive overhead includes headers, signing blocks and padding.<br>Archive size can differ from download and installed size.</footer>
+<script>
+const data={"left": "harbor-1.2.apk", "right": "harbor-1.3.apk", "before": 50348032, "after": 59260928, "delta": 8912896, "overhead": 0, "rows": [{"path": "assets/worlds/harbor.pck", "before": 12582912, "after": 22020096, "delta": 9437184, "status": "resized"}, {"path": "assets/audio/menu.wav", "before": 6291456, "after": null, "delta": -6291456, "status": "removed"}, {"path": "assets/cinematics/intro.webm", "before": null, "after": 4194304, "delta": 4194304, "status": "added"}, {"path": "assets/audio/menu.ogg", "before": null, "after": 1048576, "delta": 1048576, "status": "added"}, {"path": "lib/arm64-v8a/libgame.so", "before": 25165824, "after": 26214400, "delta": 1048576, "status": "resized"}, {"path": "assets/ui/atlas.webp", "before": 2097152, "after": 1572864, "delta": -524288, "status": "resized"}]};
+const get=id=>document.getElementById(id);
+function add(parent,tag,value,cls=''){
+ const el=document.createElement(tag);
+ el.textContent=value; el.className=cls; parent.append(el); return el;
+}
+function size(n,signed=false){
+ if(n===null)return '—';
+ const v=Math.abs(n), u=v>=1048576?2:v>=1024?1:0;
+ return (n<0?'−':signed&&n?'+':'')+Number((v/1024**u).toFixed(2))+' '+['B','KiB','MiB'][u];
+}
+const tone=n=>n>0?'up':n<0?'down':'';
+let limit=100;
+function draw(){
+ const f=get('filter').value, q=get('query').value.toLowerCase();
+ const rows=data.rows.filter(r=>r.path.toLowerCase().includes(q)&&
+ (f==='All changes'||(f==='Growth'&&r.delta>0)||(f==='Savings'&&r.delta<0)||f.toLowerCase()===r.status));
+ get('count').textContent=rows.length+' file'+(rows.length===1?'':'s');
+ get('rows').replaceChildren();
+ const max=Math.abs(rows[0]?.delta)||1;
+ for(const r of rows.slice(0,limit)){
+  const line=add(get('rows'),'div','','line'), file=add(line,'div','');
+  const cut=r.path.lastIndexOf('/')+1;
+  add(file,'small',r.path.slice(0,cut)||'./');add(file,'span',r.path.slice(cut));
+  for(const n of [r.before,r.after])add(line,'span',size(n)).title=n===null?'Absent':n+' bytes';
+  const bar=add(add(line,'div','','track'),'i','',tone(r.delta));
+  const width=50*Math.abs(r.delta)/max;
+  bar.style.width=width+'%';bar.style.marginLeft=(r.delta<0?50-width:50)+'%';
+  add(line,'b',size(r.delta,true),tone(r.delta)).title=r.delta+' bytes';
+ }
+ get('more').hidden=rows.length<=limit;
+}
+if(data){
+ get('title').textContent=data.left+'  →  '+data.right;
+ for(const [key,label,signed] of [['delta','NET CHANGE',true],['before','BEFORE'],['after','AFTER'],['overhead','OVERHEAD Δ',true]]){
+  const block=add(get('metrics'),'div','');
+  add(block,'small',label);add(block,'strong',size(data[key],signed),signed?tone(data[key]):'').title=data[key]+' bytes';
+ }
+ get('filter').onchange=get('query').oninput=()=>{limit=100;draw()};
+ get('more').onclick=()=>{limit+=100;draw()};draw();
+}else get('title').textContent='Run python packdelta.py --demo --html demo.html to create a report.';
+</script></html>

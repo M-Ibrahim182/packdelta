@@ -1,0 +1,11 @@
+__pycache__/
+*.apk
+*.aab
+*.zip
+*.keystore
+*.jks
+Signing-Backup/
+*.html
+!report.html
+!docs/index.html
+.venv/

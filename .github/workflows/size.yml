@@ -1,0 +1,26 @@
+name: Source size
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+concurrency:
+  group: packdelta-${{ github.event.number }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Package source snapshots
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git archive --format=zip -o before.zip "$BASE"
+          git archive --format=zip -o after.zip HEAD
+      - uses: ./
+        with:
+          before: before.zip
+          after: after.zip
