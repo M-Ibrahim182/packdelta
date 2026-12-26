@@ -1,5 +1,7 @@
 # Packdelta
 
+[![Tests](https://github.com/M-Ibrahim182/packdelta/actions/workflows/tests.yml/badge.svg)](https://github.com/M-Ibrahim182/packdelta/actions/workflows/tests.yml) · [Download](https://github.com/M-Ibrahim182/packdelta/releases/latest) · [GitHub Action](#github-action)
+
 **What made this release bigger?** Compare two APKs, Android App Bundles, or ZIP files and trace the size change to individual files. Runs offline with Python 3.10+ and its standard library.
 
 ![Demo comparing two fictional Harbor releases](docs/preview.png)
@@ -33,6 +35,33 @@ After your CI job downloads a baseline and builds the candidate, run
 ```
 
 Exit code 0 means success, 1 means growth exceeded the budget, and 2 indicates a usage or input/output error. Growth exactly at the limit passes. Combine with `--json` for machine-readable results in bytes.
+
+## GitHub Action
+
+Add this step after your workflow produces two builds on an Ubuntu runner with Python 3.10+.
+
+```yaml
+- name: Check Android size
+  id: size
+  uses: M-Ibrahim182/packdelta@v1.0.0
+  with:
+    before: builds/baseline.apk
+    after: builds/candidate.apk
+    max-growth: 2097152
+```
+
+Use the `pull_request` event and grant the job these permissions.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+```
+
+Packdelta updates a single bot comment with the top ten changes, archive overhead and budget status. It writes a job summary before enforcing the optional limit. Read the signed byte difference from `steps.size.outputs.delta`. The action uses the built-in GitHub token. Failed comment requests fail the step.
+
+Fork PRs, Dependabot PRs and other events get the summary only. Set `comment: "false"` for summary-only runs on private build paths or read-only jobs. Use one comparison per PR and cancel superseded runs. See the [working workflow](.github/workflows/size.yml) for an example that compares source ZIPs against the PR base.
+
 
 ## How the numbers work
 
