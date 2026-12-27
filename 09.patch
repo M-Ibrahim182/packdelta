@@ -1,0 +1,88 @@
+diff --git a/README.md b/README.md
+index 47c5028..961939a 100644
+--- a/README.md
++++ b/README.md
+@@ -25,6 +25,10 @@ python packdelta.py previous.aab current.aab --json
+ 
+ Keep `packdelta.py` and `report.html` together. Use a fresh output filename each time. Reports are self-contained and include build names and internal paths. Review them before sharing.
+ 
++## Spreadsheet export
++
++Run `python packdelta.py previous.apk current.apk --csv changes.csv` to save the changed entries. Blank sizes mean the entry was absent. The CSV excludes archive overhead and prefixes formula-like names with an apostrophe for spreadsheet safety. Use JSON for unmodified paths.
++
+ ## Find duplicate assets
+ 
+ Run `python packdelta.py old.apk new.apk --duplicates` to list duplicate contents in the new build. Add `--json` for paths and uncompressed bytes per copy. This optional scan reads up to 512 MiB of matching-size entries, skips empty files and compares SHA-256 digests. Identical assets may be necessary at multiple paths. Verify references before removing anything.
+diff --git a/packdelta.py b/packdelta.py
+index adfc40b..3d03fd4 100644
+--- a/packdelta.py
++++ b/packdelta.py
+@@ -1,5 +1,6 @@
+ """Compare the on-disk size of two ZIP-based builds without unpacking them."""
+ import argparse
++import csv
+ import hashlib
+ from collections import defaultdict
+ import json
+@@ -79,6 +80,18 @@ def render(result):
+     return template.replace("/*DATA*/null", data)
+ 
+ 
++def write_csv(path, rows):
++    """Keep paths inert when opened in a spreadsheet. JSON preserves raw paths."""
++    with path.open("x", encoding="utf-8-sig", newline="") as out:
++        writer = csv.writer(out)
++        writer.writerow(["path", "status", "before_bytes", "after_bytes", "delta_bytes"])
++        for row in rows:
++            name = row["path"]
++            if name.lstrip().startswith(("=", "+", "-", "@")) or name.startswith(("\t", "\r", "\n")):
++                name = "'" + name
++            writer.writerow([name, row["status"], row["before"], row["after"], row["delta"]])
++
++
+ def main(argv=None):
+     p = argparse.ArgumentParser(description=__doc__)
+     p.add_argument("builds", nargs="*", type=Path, metavar="BUILD")
+@@ -87,6 +100,7 @@ def main(argv=None):
+     p.add_argument("--json", action="store_true", help="write results in bytes to stdout")
+     p.add_argument("--max-growth", type=int, metavar="BYTES", help="exit 1 if growth exceeds this limit")
+     p.add_argument("--duplicates", action="store_true", help="check the new archive for duplicate contents")
++    p.add_argument("--csv", type=Path, help="save changed entries to a new CSV file")
+     args = p.parse_args(argv)
+     if args.demo and args.duplicates:
+         p.error("--duplicates requires real builds")
+@@ -96,6 +110,8 @@ def main(argv=None):
+         result = demo() if args.demo else compare(*(scan(f) for f in args.builds))
+         if args.duplicates:
+             result["duplicates"] = duplicate_assets(args.builds[1])
++        if args.csv:
++            write_csv(args.csv, result["rows"])
+         if args.html:
+             page = render(result)
+             with args.html.open("x", encoding="utf8") as out:
+diff --git a/tests/test_csv.py b/tests/test_csv.py
+new file mode 100644
+index 0000000..cc8389b
+--- /dev/null
++++ b/tests/test_csv.py
+@@ -0,0 +1,20 @@
++
++import csv
++import unittest
++from tempfile import TemporaryDirectory
++from pathlib import Path
++from packdelta import compare, write_csv
++
++
++class CsvTests(unittest.TestCase):
++    def test_quoted_names_and_missing_values(self):
++        with TemporaryDirectory() as tmp:
++            path = Path(tmp) / "changes.csv"
++            rows = compare(("a", 0, {}), ("b", 3, {"=1+1": 2, "a,b": 1}))["rows"]
++            write_csv(path, rows)
++            with path.open(encoding="utf-8-sig", newline="") as f:
++                data = list(csv.reader(f))
++            self.assertEqual(data[1], ["'=1+1", "added", "", "2", "2"])
++            self.assertEqual(data[2][0], "a,b")
++            with self.assertRaises(FileExistsError):
++                write_csv(path, rows)

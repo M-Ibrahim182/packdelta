@@ -1,0 +1,29 @@
+[
+  {
+    "day": 4,
+    "repo": "packdelta",
+    "message": "feat: detect duplicate assets in candidate builds with a bounded scan",
+    "date": "2026-12-31",
+    "before": "8c04472a955cd047449f21e32636c62ac32a029d",
+    "after": "e7ea2e685d855b2d03aa6f123f86ea028b7f1892",
+    "sha256": "5044790d69dade1a76604bd0f182f8a9a2cfa6182a33dee076b2ed9ca3e454d6"
+  },
+  {
+    "day": 9,
+    "repo": "packdelta",
+    "message": "feat: export changed archive paths and byte deltas to CSV",
+    "date": "2027-01-05",
+    "before": "e7ea2e685d855b2d03aa6f123f86ea028b7f1892",
+    "after": "49278dea0de7b029064d6e4287ee367c1a917640",
+    "sha256": "802410d5bf070091b91309d3c4906b7efdd4feb766ec8ff044bd468fd5f47fd5"
+  },
+  {
+    "day": 12,
+    "repo": "packdelta",
+    "message": "docs: add tested CI budget examples and preserve failure reports",
+    "date": "2027-01-08",
+    "before": "49278dea0de7b029064d6e4287ee367c1a917640",
+    "after": "76b83611e7bcc073cad1d2279aa0d4e3c3232ebe",
+    "sha256": "aa0534e466e4d500867c08fd600f1d21da7dbd5b5574a30f4b535f213f39e61a"
+  }
+]

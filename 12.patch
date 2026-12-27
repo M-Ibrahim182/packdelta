@@ -1,0 +1,60 @@
+diff --git a/README.md b/README.md
+index 961939a..30e3ce3 100644
+--- a/README.md
++++ b/README.md
+@@ -44,6 +44,33 @@ After your CI job downloads a baseline and builds the candidate, run
+ 
+ Exit code 0 means success, 1 means growth exceeded the budget, and 2 indicates a usage or input/output error. Growth exactly at the limit passes. Combine with `--json` for machine-readable results in bytes.
+ 
++### Example budgets for CI
++
++Choose a limit based on the compressed size of the whole archive. The following commands assume a trusted copy of Packdelta and two builds already available in your job.
++
++| Policy | Command |
++| --- | --- |
++| No growth allowed | `python packdelta.py old.zip new.zip --max-growth 0` |
++| Allow 512 KiB | `python packdelta.py old.apk new.apk --max-growth 524288 --json` |
++| Require a reduction of at least 1 MiB | `python packdelta.py old.aab new.aab --max-growth -1048576` |
++
++Keep the report even when the size gate fails. Add these steps after the builds in a GitHub Actions job.
++
++~~~yaml
++- name: Check archive growth
++  run: python packdelta.py old.apk new.apk --max-growth 524288 --csv changes.csv
++- name: Keep changed paths
++  if: always()
++  uses: actions/upload-artifact@v4
++  with:
++    name: size-changes
++    path: changes.csv
++    if-no-files-found: warn
++    retention-days: 7
++~~~
++
++The CSV includes internal file names. Skip the upload if those paths should stay private.
++
+ ## GitHub Action
+ 
+ Add this step after your workflow produces two builds on an Ubuntu runner with Python 3.10+.
+diff --git a/tests/test_budgets.py b/tests/test_budgets.py
+new file mode 100644
+index 0000000..726a864
+--- /dev/null
++++ b/tests/test_budgets.py
+@@ -0,0 +1,16 @@
++
++import unittest
++from unittest.mock import patch
++from contextlib import redirect_stdout
++from io import StringIO
++from packdelta import main
++
++
++class BudgetExamples(unittest.TestCase):
++    def test_thresholds(self):
++        for budget in [0, 524288, -1048576]:
++            for extra in [0, 1]:
++                builds = [("old", 2000000, {}), ("new", 2000000 + budget + extra, {})]
++                with patch("packdelta.scan", side_effect=builds), redirect_stdout(StringIO()):
++                    code = main(["old", "new", "--max-growth", str(budget)])
++                self.assertEqual(code, extra)
