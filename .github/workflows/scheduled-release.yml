@@ -1,0 +1,72 @@
+name: Scheduled releases
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/scheduled-release.yml]
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify remaining patches without publishing
+        type: boolean
+        default: true
+  schedule:
+    # 12:30 Pakistan time, plus two same-day retries. The script enforces the year.
+    - cron: '30 7,11,14 31 12 *'
+    - cron: '30 7,11,14 5,8 1 *'
+permissions: {}
+concurrency:
+  group: scheduled-releases
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'M-Ibrahim182/packdelta' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    outputs:
+      complete: ${{ steps.release.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/checkout@v4
+        with:
+          ref: f507c9e1d3eb725c2423b816510345677c2c6a15
+          path: .release-queue
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test and publish the due patch
+        id: release
+        env:
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: python3 .release-queue/publish_day.py
+      - name: Verify GitHub attribution and branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.release.outputs.published || github.sha }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '[.default_branch,.fork,.private] | @tsv')" = $'main\tfalse\tfalse'
+          for delay in 0 4 10 20; do
+            sleep "$delay"
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA" --jq '.author.login')" = M-Ibrahim182 ]; then
+              echo "Verified [commit $SHA](https://github.com/$GITHUB_REPOSITORY/commit/$SHA) for M-Ibrahim182." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::GitHub did not confirm the linked author. Check attribution without repeating the push."
+          exit 1
+  finish:
+    needs: publish
+    if: needs.publish.outputs.complete == 'true'
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disable this schedule after its final verified publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/scheduled-release.yml/disable"
