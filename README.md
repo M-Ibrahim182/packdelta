@@ -25,6 +25,10 @@ python packdelta.py previous.aab current.aab --json
 
 Keep `packdelta.py` and `report.html` together. Use a fresh output filename each time. Reports are self-contained and include build names and internal paths. Review them before sharing.
 
+## Find duplicate assets
+
+Run `python packdelta.py old.apk new.apk --duplicates` to list duplicate contents in the new build. Add `--json` for paths and uncompressed bytes per copy. This optional scan reads up to 512 MiB of matching-size entries, skips empty files and compares SHA-256 digests. Identical assets may be necessary at multiple paths. Verify references before removing anything.
+
 ## Enforce a size budget
 
 After your CI job downloads a baseline and builds the candidate, run

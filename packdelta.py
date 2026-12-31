@@ -1,5 +1,7 @@
 """Compare the on-disk size of two ZIP-based builds without unpacking them."""
 import argparse
+import hashlib
+from collections import defaultdict
 import json
 import sys
 from pathlib import Path
@@ -16,6 +18,30 @@ def scan(path):
                 raise ValueError(f"Duplicate archive path in {path.name}")
             entries[item.filename] = item.compress_size
     return path.name, path.stat().st_size, entries
+
+
+def duplicate_assets(path, budget=512 * 1024 * 1024):
+    """Inspect only nonempty size collisions in the candidate, without extracting."""
+    sizes = defaultdict(list)
+    groups = defaultdict(list)
+    with ZipFile(path) as archive:
+        for info in archive.infolist():
+            if not info.is_dir() and info.file_size:
+                sizes[info.file_size].append(info)
+        for size, items in sizes.items():
+            if len(items) < 2:
+                continue
+            budget -= size * len(items)
+            if budget < 0:
+                raise ValueError("Duplicate scan exceeds 512 MiB. Retry without --duplicates.")
+            for info in items:
+                digest = hashlib.sha256()
+                with archive.open(info) as stream:
+                    for chunk in iter(lambda: stream.read(65536), b""):
+                        digest.update(chunk)
+                groups[size, digest.digest()].append(info.filename)
+    return [dict(bytes_each=size, paths=sorted(paths))
+            for (size, _), paths in sorted(groups.items(), reverse=True) if len(paths) > 1]
 
 
 def compare(before, after):
@@ -60,16 +86,21 @@ def main(argv=None):
     p.add_argument("--html", type=Path, help="create a new offline report")
     p.add_argument("--json", action="store_true", help="write results in bytes to stdout")
     p.add_argument("--max-growth", type=int, metavar="BYTES", help="exit 1 if growth exceeds this limit")
+    p.add_argument("--duplicates", action="store_true", help="check the new archive for duplicate contents")
     args = p.parse_args(argv)
+    if args.demo and args.duplicates:
+        p.error("--duplicates requires real builds")
     if len(args.builds) != (0 if args.demo else 2):
         p.error("provide OLD NEW or --demo")
     try:
         result = demo() if args.demo else compare(*(scan(f) for f in args.builds))
+        if args.duplicates:
+            result["duplicates"] = duplicate_assets(args.builds[1])
         if args.html:
             page = render(result)
             with args.html.open("x", encoding="utf8") as out:
                 out.write(page)
-    except (OSError, BadZipFile, ValueError, NotImplementedError) as error:
+    except (OSError, BadZipFile, ValueError, RuntimeError) as error:
         p.error(str(error))
     if args.json:
         print(json.dumps(result))
@@ -78,6 +109,10 @@ def main(argv=None):
         for r in result["rows"][:10]:
             print(f"{r['delta']:+14,}  {ascii(r['path'])}")
         print(f"{result['overhead']:+14,}  Archive overhead")
+        if args.duplicates:
+            print("Duplicate groups:", len(result["duplicates"]))
+            for group in result["duplicates"]:
+                print(group["bytes_each"], "bytes each", ascii(group["paths"]))
     return int(args.max_growth is not None and result["delta"] > args.max_growth)
 
 
